@@ -1,4 +1,107 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WebSentinel</title><style>
-*{box-sizing:border-box}body{margin:0;background:#091524;color:#dceaf6;font:15px system-ui}header{padding:24px 5%;border-bottom:1px solid #294154;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}h1{margin:0;color:#65e4ed;letter-spacing:2px}small{color:#92a8bd}main{max-width:1350px;margin:auto;padding:24px}button,a{background:#65e4ed;color:#092333;border:0;padding:11px 16px;border-radius:4px;font-weight:bold;text-decoration:none;cursor:pointer}.metrics,.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}.panel,.tile{background:#102337;border:1px solid #294154;padding:18px;border-radius:6px}.metrics strong{display:block;font-size:30px;color:#65e4ed}.tile{border-left:4px solid #8093a5}.tile.up{border-left-color:#53d9ae}.tile.down{border-left-color:#ff7d85}.tile b{overflow-wrap:anywhere}.tile p{margin:8px 0}.uptext{color:#53d9ae}.downtext{color:#ff7d85}.split{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}h2{font-size:18px;letter-spacing:1px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px;border-bottom:1px solid #294154;overflow-wrap:anywhere}input{background:#102337;color:white;border:1px solid #466178;padding:10px;width:100%;max-width:340px}.bar{height:10px;background:#65e4ed;display:inline-block;min-width:1px} @media(max-width:750px){.split{grid-template-columns:1fr}header{gap:12px}}</style></head><body><header><div><h1>◈ WEBSENTINEL</h1><small>NETWORK OPERATIONS / RELIABILITY CONSOLE</small></div><div><button onclick="run()">Run sweep</button> <a href="/report.csv" download="sentinel-report.csv">Export telemetry</a></div></header><main><p id="state" role="status">Connecting…</p><div class="metrics" id="metrics"></div><h2>01 / LIVE NETWORK GRID</h2><input id="filter" placeholder="Filter by hostname" oninput="render()"><p><small>Green: HTTP success · Red: failed check · Grey: awaiting data</small></p><div class="tiles" id="tiles"></div><div class="split"><section class="panel"><h2>02 / HOURLY LATENCY (UTC)</h2><div id="hours"></div></section><section class="panel"><h2>03 / INCIDENT STARTS</h2><div id="incidents"></div></section></div><section class="panel" style="margin-top:16px"><h2>04 / RELIABILITY LEADERBOARD</h2><div id="rank"></div></section></main><script>
-let data;const $=id=>document.getElementById(id);const esc=x=>String(x??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const score=s=>s.uptime==null?null:Math.round(s.uptime*.8+20*Math.max(0,1-(s.avg_ms??2000)/2000));const host=s=>new URL(s).hostname;function render(){if(!data)return;let a=data.sites, measured=a.filter(s=>s.latest), online=measured.filter(s=>s.latest.ok).length;$('state').textContent=data.running?'Sweep in progress…':'Automatic sweep every five minutes after previous sweep finishes · timestamps UTC';$('metrics').innerHTML=[['Targets',a.length],['Online',online],['Failed',measured.length-online],['Awaiting',a.length-measured.length],['Total checks',a.reduce((n,s)=>n+(s.samples||0),0)]].map(([k,v])=>`<div class="panel"><small>${k}</small><strong>${v}</strong></div>`).join('');$('tiles').innerHTML=a.filter(s=>host(s.site).includes($('filter').value.toLowerCase())).map(s=>{let l=s.latest;return `<article class="tile ${l?(l.ok?'up':'down'):''}"><b>${esc(host(s.site))}</b><p class="${l?(l.ok?'uptext':'downtext'):''}">${l?(l.ok?'OPERATIONAL':'CHECK FAILED'):'PENDING'}</p><p>HTTP ${esc(l?.code||'—')} · ${esc(l?.ms)} ms</p><p>Uptime ${esc(s.uptime)}% · TLS ${esc(l?.tls_days)} days</p>${l?.tls_days!=null&&l.tls_days<30?'<p class="downtext">Certificate expires soon</p>':''}<small>${esc(l?.error||'')}</small></article>`}).join('');let max=Math.max(1,...data.hours.map(h=>h.latency||0));$('hours').innerHTML=data.hours.map(h=>`<p>${esc(h.hour)}:00 · <span class="bar" style="width:${(h.latency||0)/max*55}%"></span> ${esc(h.latency)} ms · ${h.failures} failures</p>`).join('')||'Awaiting measurements';$('incidents').innerHTML=data.incidents.map(i=>`<p><b>${esc(host(i.site))}</b> · ${esc(i.ts.slice(0,19))}<br><small>${esc(i.error||i.code)}</small></p>`).join('')||'No recorded incident starts';$('rank').innerHTML='<table><tr><th>Host</th><th>Score /100</th><th>Avg ms</th><th>Failures</th></tr>'+[...a].sort((x,y)=>(score(y)??-1)-(score(x)??-1)).map(s=>`<tr><td>${esc(host(s.site))}</td><td>${esc(score(s))}</td><td>${esc(s.avg_ms)}</td><td>${esc(s.failures)}</td></tr>`).join('')+'</table><small>Score: 80% observed uptime + 20% latency score (zero at 2000 ms). Successful checks only for mean latency.</small>'}async function refresh(){try{data=await(await fetch('/api')).json();render()}catch(e){$('state').textContent='Backend unavailable'}}async function run(){await fetch('/check',{method:'POST'});refresh()}refresh();setInterval(refresh,4000);
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>WebSentinel 2.0 — Website Reliability & Intelligence</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+    <aside class="sidebar" id="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <h1>◈ WEBSENTINEL</h1>
+        <small>RELIABILITY & INTELLIGENCE</small>
+      </div>
+      <nav class="sidebar-nav" aria-label="Dashboard Sections">
+        <button class="nav-btn active" data-view="overview">Overview</button>
+        <button class="nav-btn" data-view="websites">Website Management</button>
+        <button class="nav-btn" data-view="live">Live Monitoring</button>
+        <button class="nav-btn" data-view="assessment">Initial Assessment</button>
+        <button class="nav-btn" data-view="details">Website Intelligence</button>
+        <button class="nav-btn" data-view="performance">Performance Analytics</button>
+        <button class="nav-btn" data-view="network">Network Intelligence</button>
+        <button class="nav-btn" data-view="security">Security Centre</button>
+        <button class="nav-btn" data-view="incidents">Incident Management</button>
+        <button class="nav-btn" data-view="alerts">Alert Centre</button>
+        <button class="nav-btn" data-view="notifications">Notification Settings</button>
+        <button class="nav-btn" data-view="dataset">Dataset & Quality</button>
+        <button class="nav-btn" data-view="external">External Data Sources</button>
+        <button class="nav-btn" data-view="ai">ML Insights & Forecast</button>
+        <button class="nav-btn" data-view="assistant">Local AI Assistant</button>
+        <button class="nav-btn" data-view="reports">Reports & Exports</button>
+        <button class="nav-btn" data-view="settings">Application Settings</button>
+      </nav>
+      <div class="sidebar-footer">
+        <span class="mono">v2.0</span> · Localhost Console
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+          <span id="sweepStatus" class="muted" role="status">Connecting…</span>
+        </div>
+        <div class="topbar-right">
+          <select id="globalRange" aria-label="Time range">
+            <option value="1h">Last 1h</option>
+            <option value="24h" selected>Last 24h</option>
+            <option value="7d">Last 7d</option>
+            <option value="30d">Last 30d</option>
+            <option value="all">All Time</option>
+          </select>
+          <button class="btn" id="runSweepBtn">Run Sweep</button>
+          <a class="btn btn-secondary" href="/report.csv" download="sentinel-report.csv">Legacy CSV</a>
+        </div>
+      </header>
+
+      <main class="content">
+        <div id="viewRoot"></div>
+      </main>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="false"></div>
+
+  <div id="targetModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <h2 id="modalTitle" style="margin-top:0">Add Website</h2>
+      <div id="modalError" class="error-banner hidden" role="alert"></div>
+      <div id="modalVerifyBox" class="verify-box hidden"></div>
+      <form id="targetForm" class="form-grid" novalidate>
+        <div class="form-field full">
+          <label for="fUrl">Website URL *</label>
+          <div style="display:flex;gap:8px">
+            <input id="fUrl" type="text" placeholder="https://example.com or example.com" style="flex:1" required>
+            <button type="button" class="btn btn-secondary" id="fVerifyBtn">Verify URL</button>
+          </div>
+        </div>
+        <div class="form-field full">
+          <label for="fName">Display Name</label>
+          <input id="fName" type="text" placeholder="Example Portal">
+        </div>
+        <div class="form-field">
+          <label for="fInterval">Monitoring Interval (sec, min 60)</label>
+          <input id="fInterval" type="number" min="60" max="86400" value="300">
+        </div>
+        <div class="form-field">
+          <label for="fLatencyWarn">Latency Warning (ms)</label>
+          <input id="fLatencyWarn" type="number" min="50" max="60000" value="1000">
+        </div>
+        <div class="form-field">
+          <label for="fTlsWarn">SSL Expiry Warning (days)</label>
+          <input id="fTlsWarn" type="number" min="1" max="365" value="30">
+        </div>
+        <div class="form-field full" style="display:flex;flex-direction:row;justify-content:flex-end;gap:10px;margin-top:8px">
+          <button type="button" class="btn btn-secondary" id="modalCancel">Cancel</button>
+          <button type="submit" class="btn" id="fSubmit">Save & Assess</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

@@ -1,36 +1,34 @@
-# WebSentinel
+# WebSentinel 2.0
 
-A lightweight, zero-dependency website availability, latency, and TLS certificate monitor with a live local web console and SQLite telemetry storage.
+An interactive **Website Reliability, Performance Analytics, and Network Intelligence Platform** built with Python, FastAPI, SQLite (WAL mode), and a dark-theme modular ES-module web console.
 
-## Features
+## Key Features (Phase 1 + Phase 2 Implemented)
 
-- **Zero External Dependencies** — Built entirely on the Python 3.10+ standard library (`http.server`, `sqlite3`, `urllib.request`, `ssl`, `concurrent.futures`).
-- **Concurrent Probing** — Checks configured HTTPS targets in parallel (`ThreadPoolExecutor`) every 5 minutes, or on demand from the dashboard.
-- **TLS Certificate Monitoring** — Independently inspects each target's port 443 certificate expiration (`notAfter`) and flags certificates expiring within 30 days.
-- **Live Web Console** — Serves a responsive dashboard at `http://127.0.0.1:8767` featuring:
-  - Live target status grid with hostname filtering
-  - Hourly latency & failure breakdown (UTC)
-  - Incident-start log (first failed check after a success or initial state)
-  - Reliability leaderboard scored by observed uptime (80%) and response latency (20%)
-- **SQLite Persistence & CSV Export** — Stores all check history automatically in `sentinel.db` and supports one-click raw CSV export (`/report.csv`).
+- **Website Management & SSRF Security** — Add, edit, pause, resume, search, and delete monitored websites (`/api/v2/targets`) with strict URL validation, private/loopback/link-local/cloud-metadata IP blocking, DNS rebinding protection (pinned-IP connections), port allowlisting (`80`, `443`), redirect hop validation, and response-size caps.
+- **Decomposed Monitoring Engine** — Interval-aware concurrent prober measuring `dns_ms`, `tcp_ms`, `tls_ms`, `ttfb_ms`, `total_ms`, `resolved_ip`, `status_code`, `redirect_count`, `response_bytes`, `tls_issuer`, `tls_days_remaining`, `tls_protocol`, `tls_cipher`, and categorized `error_type`.
+- **Initial Website Assessment** — On-demand technical assessment (`/api/v2/targets/{id}/assess`) capturing DNS `A`/`AAAA` records, network timings, SSL certificate details, HTTP headers, and neutral security header observations (`target_assessments` table).
+- **Incident Lifecycle Management** — Automatic failure-threshold incident creation, duplicate suppression during ongoing outages, automatic recovery resolution with downtime calculation, manual `acknowledge`/`resolve` actions, and MTTR/MTBF metrics (`/api/v2/incidents`).
+- **Interactive 9-View Dark SaaS Dashboard** — Overview, Website Management, Initial Assessment, Website Intelligence, Performance Analytics (`P50`/`P95`/`P99`, status distribution, website comparison), Network Intelligence, Incident Management, Security Centre, and Reports & CSV Exports (with CSV formula-injection protection).
+- **Backward Compatibility** — Preserves `/`, `/api`, `/check`, `/report.csv`, `START_WINDOWS.bat`, and migrates legacy WebSentinel 1.0 `sentinel.db` records with automatic `.bak` backups.
 
 ## Requirements
 
-- **Python 3.10+** (standard library only; no third-party packages required)
-- Internet access to probe the configured public targets
+- **Python 3.10+** (tested on Python 3.11.9)
+- Dependencies in `requirements.txt`: `fastapi`, `uvicorn`, `httpx`, `pandas`, `scikit-learn`, `joblib`
 
-## Quick Start
+## Installation & Quick Start
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/RoshanLourdhu/Websentinel.git
-   cd Websentinel
+1. **Create and activate a virtual environment:**
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
    ```
 
 2. **Start WebSentinel:**
-   - **Windows:** Double-click `START_WINDOWS.bat` or run:
-     ```bat
-     python app.py
+   - **Windows:** Double-click `START_WINDOWS.bat` (automatically uses `.venv\Scripts\python.exe` if present) or run:
+     ```powershell
+     .\.venv\Scripts\python.exe app.py
      ```
    - **macOS / Linux:**
      ```bash
@@ -38,47 +36,54 @@ A lightweight, zero-dependency website availability, latency, and TLS certificat
      ```
 
 3. **Open the dashboard:**
-   Your default browser will open `http://127.0.0.1:8767` automatically. Keep the terminal running; press `Ctrl+C` to stop.
+   Navigate to `http://127.0.0.1:8767`. Press `Ctrl+C` in the terminal to stop.
 
 ## Project Structure
 
 ```text
 WebSentinel/
-├── app.py               # HTTP server, probe engine, scheduler, and SQLite persistence
-├── index.html           # Single-page live operations dashboard
-├── START_WINDOWS.bat    # Windows launcher script
-├── tests/
-│   └── test_app.py      # Automated unit and HTTP handler tests
-├── requirements.txt     # Documents zero third-party runtime dependencies
-├── LICENSE              # MIT License
-├── .gitignore           # Excludes databases, caches, virtualenvs, and secrets
-└── README.md            # Project documentation
+├── app.py                              # Thin Uvicorn/FastAPI entrypoint
+├── index.html                          # Multi-view dark SaaS dashboard shell
+├── START_WINDOWS.bat                   # Windows launcher (.venv-aware)
+├── requirements.txt                    # fastapi, uvicorn, httpx
+├── websentinel/
+│   ├── config.py                       # Settings & DEFAULT_SITES
+│   ├── security.py                     # URL validation, SSRF protection, pinned-IP fetch
+│   ├── storage.py                      # SQLite WAL connection manager & repositories
+│   ├── migrations.py                   # 7-table DDL, user_version=2, v1->v2 migration
+│   ├── prober.py                       # Decomposed DNS/TCP/TLS/HTTP prober
+│   ├── assessor.py                     # Initial website technical assessment engine
+│   ├── incidents.py                    # Incident lifecycle & MTTR/MTBF metrics
+│   ├── analytics.py                    # Dashboard, performance, network, security, reports
+│   ├── scheduler.py                    # Interval-aware concurrent sweep scheduler
+│   └── server.py                       # FastAPI app & v1/v2 REST endpoints
+├── static/
+│   ├── css/app.css                     # Responsive dark SaaS theme
+│   └── js/
+│       ├── charts.js                   # Zero-dependency responsive SVG charts
+│       └── app.js                      # 9-view interactive frontend controller
+└── tests/                              # Automated unit & API integration tests
 ```
 
-## HTTP Endpoints
+## Documentation
 
-| Method | Path | Description |
-| :--- | :--- | :--- |
-| `GET` | `/` | Serves the live WebSentinel dashboard (`index.html`) |
-| `GET` | `/api` | Returns JSON telemetry (`sites`, `hours`, `incidents`, `running`) |
-| `POST` | `/check` | Triggers an immediate background probe sweep |
-| `GET` | `/report.csv` | Downloads all recorded checks as a CSV file |
-
-## Configuration & Notes
-
-- **Targets:** Edit the `SITES` list in `app.py` to customize the monitored URLs.
-- **Local-only binding:** The server binds strictly to `127.0.0.1:8767`.
-- **Observations:** No synthetic history is shipped. `sentinel.db` is created automatically on first run, and failed checks reflect connectivity from the host machine rather than proof of global downtime.
-- **Reliability score:** The leaderboard score (`80% * uptime + 20% * latency_score`, where `latency_score` reaches `0` at `2000 ms`) is an illustrative heuristic.
+- [ALERTING_GUIDE.md](ALERTING_GUIDE.md) — Alert rules, deduplication, Email/Webhook notifications
+- [DATASET_DOCUMENTATION.md](DATASET_DOCUMENTATION.md) — Primary dataset, readiness gates, RIPE Atlas & HTTP Archive
+- [ML_MODEL_DOCUMENTATION.md](ML_MODEL_DOCUMENTATION.md) — Isolation Forest anomaly detection & latency forecasting
+- [AI_ASSISTANT_DOCUMENTATION.md](AI_ASSISTANT_DOCUMENTATION.md) — Grounded local AI assistant & optional Ollama integration
 
 ## Running Tests
 
-Run the automated test suite using Python's built-in `unittest` runner:
-
-```bash
-python -m unittest discover -s tests -v
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
+
+## Known Limitations
+
+- **External-only visibility:** Measurements reflect reachability and timings from the host machine; internal server metrics (CPU, RAM, DB latency) cannot be obtained from a URL alone.
+- **DNS MX/NS:** Standard-library `socket.getaddrinfo` resolves `A` and `AAAA` records; `MX`/`NS` lookup is deferred until an optional DNS library (`dnspython`) is added.
+- **Deferred Features:** RIPE Atlas, HTTP Archive benchmarks, Isolation Forest anomaly detection, time-series forecasting, Random Forest classification, and AI Website Assistant are planned for Phases 5–7.
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+MIT License — see [LICENSE](LICENSE).

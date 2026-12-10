@@ -1,0 +1,5 @@
+# WebSentinel 2.0 — API Test Report
+
+- **Unit & Integration API Suite:** **38 passed, 0 failed** (`tests/test_api.py`, `test_app.py`, `test_security_and_targets.py`, `test_phase2_backend.py`, `test_alerts.py`, `test_advanced_intelligence.py`, `test_final_integrations.py`, `test_url_validation_phase4.py`).
+- **Live Endpoints Verified (`200 OK`):** `/`, `/static/css/app.css`, `/static/js/app.js`, `/static/js/charts.js`, `/healthz`, `/api`, `/api/v2/dashboard`, `/api/v2/targets`, `/api/v2/targets/verify`, `/api/v2/targets/{id}/details`, `/performance`, `/network`, `/security`, `/api/v2/incidents`, `/api/v2/alerts`, `/api/v2/alert-rules`, `/api/v2/notifications`, `/api/v2/dataset/readiness`, `/api/v2/dataset/records`, `/api/v2/external/sources`, `/api/v2/ml/status`, `/api/v2/ml/forecast/{id}`, `/api/v2/assistant/status`, `POST /api/v2/assistant/test`, `POST /api/v2/assistant/query`, `/api/v2/settings`, `/api/v2/reports/summary`, `/api/v2/reports/export.csv`.
+- **Negative / Security Status Codes Verified:** `400` (SSRF/unsafe URL), `404` (missing resource), `409` (duplicate normalized URL), `422` (invalid query/body bounds).
