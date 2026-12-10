@@ -59,9 +59,9 @@ def _open_pinned_connection(
     timeout: int,
 ) -> tuple[http.client.HTTPConnection, float, float | None, dict[str, Any]]:
     """Establish TCP (+ optional TLS) connection to pinned_ip and measure tcp_ms & tls_ms."""
-    tcp_start = time.monotonic()
+    tcp_start = time.perf_counter()
     raw_sock = socket.create_connection((pinned_ip, port), timeout=timeout)
-    tcp_ms = round((time.monotonic() - tcp_start) * 1000, 1)
+    tcp_ms = round((time.perf_counter() - tcp_start) * 1000, 1)
 
     tls_ms: float | None = None
     tls_info: dict[str, Any] = {
@@ -74,13 +74,13 @@ def _open_pinned_connection(
 
     if scheme == "https":
         ctx = ssl.create_default_context()
-        tls_start = time.monotonic()
+        tls_start = time.perf_counter()
         try:
             tls_sock = ctx.wrap_socket(raw_sock, server_hostname=hostname)
         except Exception:
             raw_sock.close()
             raise
-        tls_ms = round((time.monotonic() - tls_start) * 1000, 1)
+        tls_ms = round((time.perf_counter() - tls_start) * 1000, 1)
         tls_info = _extract_tls_info(tls_sock)
         conn: http.client.HTTPConnection = http.client.HTTPSConnection(
             pinned_ip, port=port, timeout=timeout, context=ctx
@@ -111,7 +111,7 @@ def probe_target_detailed(
     expected_status = int(target.get("expected_status") or 200)
     expected_keyword = target.get("expected_keyword")
 
-    overall_start = time.monotonic()
+    overall_start = time.perf_counter()
     current_url = site
     redirects = 0
     redirect_chain: list[dict[str, Any]] = []
@@ -138,14 +138,14 @@ def probe_target_detailed(
 
     try:
         while True:
-            dns_start = time.monotonic()
+            dns_start = time.perf_counter()
             validated = validate_target_url(
                 current_url,
                 allow_private=allow_private,
                 allowed_ports=allowed_ports,
                 resolve_dns=True,
             )
-            hop_dns_ms = round((time.monotonic() - dns_start) * 1000, 1)
+            hop_dns_ms = round((time.perf_counter() - dns_start) * 1000, 1)
             if dns_ms is None:
                 dns_ms = hop_dns_ms
 
@@ -177,14 +177,14 @@ def probe_target_detailed(
                     host_header = f"{validated.hostname}:{validated.port}"
 
                 conn.sock.settimeout(timeout)
-                req_start = time.monotonic()
+                req_start = time.perf_counter()
                 conn.request(
                     method,
                     path,
                     headers={"Host": host_header, "User-Agent": "WebSentinel/2.0"},
                 )
                 resp = conn.getresponse()
-                hop_ttfb = round((time.monotonic() - req_start) * 1000, 1)
+                hop_ttfb = round((time.perf_counter() - req_start) * 1000, 1)
                 if ttfb_ms is None:
                     ttfb_ms = hop_ttfb
 
@@ -207,7 +207,7 @@ def probe_target_detailed(
                 if len(body) > max_response_bytes:
                     body = body[:max_response_bytes]
                 response_bytes = len(body)
-                total_ms = round((time.monotonic() - overall_start) * 1000, 1)
+                total_ms = round((time.perf_counter() - overall_start) * 1000, 1)
 
                 if expected_status == 200:
                     status_ok = 200 <= status_code < 400

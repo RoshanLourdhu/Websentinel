@@ -40,6 +40,7 @@ from websentinel.assistant import (
     set_app_setting,
     test_ollama_connection,
 )
+from websentinel.benchmark_ml import get_external_benchmark_status, train_external_benchmark_model
 from websentinel.config import ROOT_DIR, Settings
 from websentinel.dataset import get_dataset_quality_and_readiness, get_dataset_records, prune_old_records
 from websentinel.external import (
@@ -656,6 +657,14 @@ def create_app(
     @app.get("/api/v2/ml/status")
     def v2_ml_status() -> dict:
         return get_ml_status(cfg.db_path)
+
+    @app.get("/api/v2/ml/benchmark")
+    def v2_ml_benchmark_status() -> dict:
+        return get_external_benchmark_status()
+
+    @app.post("/api/v2/ml/benchmark/train")
+    def v2_ml_benchmark_train() -> dict:
+        return train_external_benchmark_model()
 
     @app.post("/api/v2/ml/isolation-forest/train")
     def v2_train_isolation_forest() -> dict:

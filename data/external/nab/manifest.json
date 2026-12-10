@@ -1,0 +1,31 @@
+{
+  "dataset_name": "Numenta Anomaly Benchmark (NAB) - Real AWS CloudWatch ELB Request Count",
+  "official_source": "https://github.com/numenta/NAB",
+  "original_file": "data/realAWSCloudwatch/elb_request_count_8c0756.csv",
+  "source_description": "Real-world AWS Elastic Load Balancer (ELB) request count time series from NAB realAWSCloudwatch.",
+  "artificial_datasets_excluded": true,
+  "download_date_utc": "2026-12-10T11:18:37.964821+00:00",
+  "record_count": 4032,
+  "timestamp_range": {
+    "start": "2014-04-10 00:04:00",
+    "end": "2014-04-24 00:39:00"
+  },
+  "metric_name": "elb_request_count",
+  "anomaly_label_source": "labels/combined_windows.json (realAWSCloudwatch/elb_request_count_8c0756.csv)",
+  "anomaly_windows": [
+    [
+      "2014-04-12 09:04:00.000000",
+      "2014-04-13 01:44:00.000000"
+    ],
+    [
+      "2014-04-22 11:14:00.000000",
+      "2014-04-23 03:54:00.000000"
+    ]
+  ],
+  "license": "AGPL-3.0 (https://github.com/numenta/NAB/blob/master/LICENSE.md)",
+  "sha256": {
+    "combined_windows.json": "1e1fbc4601321aad8d0f8b3784c8134299379f68f6c1f7777565f8ffd57ab6b1",
+    "elb_request_count_8c0756.csv": "74c26574a01ca9fb89dddb5021e2e13c3a93eb25dc640438a9acb1ceb00f1021"
+  },
+  "note": "External benchmark dataset only; not WebSentinel HTTP latency telemetry."
+}

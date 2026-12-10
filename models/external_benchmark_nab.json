@@ -1,0 +1,135 @@
+{
+  "model_id": "EXTERNAL_BENCHMARK_MODEL",
+  "status": "trained",
+  "label": "Trained on public NAB real-world operational time-series data. This is a benchmark demonstration model, not a model trained on WebSentinel website telemetry.",
+  "model_name": "IsolationForest (scikit-learn)",
+  "model_version": "nab-if-20261210T111914Z",
+  "model_path": "C:\\Users\\ROSHAN\\Downloads\\Winter Break Activities\\WebSentinel\\models\\external_benchmark_nab.joblib",
+  "trained_at": "2026-12-10T11:19:14.970468+00:00",
+  "training_time_ms": 419.4,
+  "dataset": {
+    "name": "Numenta Anomaly Benchmark (NAB) - Real AWS CloudWatch ELB Request Count",
+    "official_source": "https://github.com/numenta/NAB",
+    "file": "realAWSCloudwatch/elb_request_count_8c0756.csv",
+    "metric_name": "elb_request_count",
+    "total_records": 4032,
+    "missing_values_found": 0,
+    "date_range": {
+      "start": "2014-04-10 00:04:00",
+      "end": "2014-04-24 00:39:00"
+    },
+    "sha256": "74c26574a01ca9fb89dddb5021e2e13c3a93eb25dc640438a9acb1ceb00f1021"
+  },
+  "split": {
+    "strategy": "chronological_70_30",
+    "train_samples": 2822,
+    "holdout_samples": 1210,
+    "holdout_positive_labels": 201
+  },
+  "evaluation": {
+    "precision": 0.3867,
+    "recall": 0.1443,
+    "f1": 0.2101,
+    "confusion_matrix": {
+      "tn": 963,
+      "fp": 46,
+      "fn": 172,
+      "tp": 29
+    },
+    "holdout_predicted_anomalies": 75,
+    "holdout_score_mean": 0.0573
+  },
+  "limitations": "NAB labels entire ~16.6-hour anomaly windows as positive even when only a subset of 5-minute points are sharp spikes, which depresses point-level recall. Additionally, AWS ELB request count is not WebSentinel HTTP/DNS/TLS latency and does not predict WebSentinel website outages.",
+  "sample_detections": [
+    {
+      "timestamp": "2014-04-22 19:34:00",
+      "value": 656.0,
+      "anomaly_score": -0.1408,
+      "within_nab_window": true
+    },
+    {
+      "timestamp": "2014-04-22 19:39:00",
+      "value": 256.0,
+      "anomaly_score": -0.1205,
+      "within_nab_window": true
+    },
+    {
+      "timestamp": "2014-04-22 19:49:00",
+      "value": 338.0,
+      "anomaly_score": -0.1128,
+      "within_nab_window": true
+    },
+    {
+      "timestamp": "2014-04-22 19:54:00",
+      "value": 13.0,
+      "anomaly_score": -0.099,
+      "within_nab_window": true
+    },
+    {
+      "timestamp": "2014-04-23 14:34:00",
+      "value": 313.0,
+      "anomaly_score": -0.0892,
+      "within_nab_window": false
+    },
+    {
+      "timestamp": "2014-04-21 21:39:00",
+      "value": 330.0,
+      "anomaly_score": -0.0876,
+      "within_nab_window": false
+    },
+    {
+      "timestamp": "2014-04-23 01:59:00",
+      "value": 301.0,
+      "anomaly_score": -0.0838,
+      "within_nab_window": true
+    },
+    {
+      "timestamp": "2014-04-22 16:54:00",
+      "value": 308.0,
+      "anomaly_score": -0.0808,
+      "within_nab_window": true
+    },
+    {
+      "timestamp": "2014-04-22 19:44:00",
+      "value": 195.0,
+      "anomaly_score": -0.0732,
+      "within_nab_window": true
+    },
+    {
+      "timestamp": "2014-04-22 19:59:00",
+      "value": 145.0,
+      "anomaly_score": -0.0715,
+      "within_nab_window": true
+    },
+    {
+      "timestamp": "2014-04-20 15:49:00",
+      "value": 284.0,
+      "anomaly_score": -0.0635,
+      "within_nab_window": false
+    },
+    {
+      "timestamp": "2014-04-21 23:59:00",
+      "value": 245.0,
+      "anomaly_score": -0.0606,
+      "within_nab_window": false
+    },
+    {
+      "timestamp": "2014-04-22 20:04:00",
+      "value": 173.0,
+      "anomaly_score": -0.0567,
+      "within_nab_window": true
+    },
+    {
+      "timestamp": "2014-04-23 23:34:00",
+      "value": 261.0,
+      "anomaly_score": -0.0548,
+      "within_nab_window": false
+    },
+    {
+      "timestamp": "2014-04-23 17:49:00",
+      "value": 299.0,
+      "anomaly_score": -0.0531,
+      "within_nab_window": false
+    }
+  ]
+}

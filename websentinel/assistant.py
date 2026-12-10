@@ -10,6 +10,7 @@ import httpx
 
 from websentinel.alerts import list_alerts
 from websentinel.analytics import get_dashboard_overview, get_target_details
+from websentinel.benchmark_ml import get_external_benchmark_status
 from websentinel.dataset import get_dataset_quality_and_readiness
 from websentinel.incidents import get_incident_metrics, list_incidents
 from websentinel.ml import get_recent_predictions
@@ -279,6 +280,14 @@ def _gather_grounded_context(
             "isolation_forest_ready": readiness["model_readiness"]["isolation_forest"]["ready"],
             "forecasting_ready": readiness["model_readiness"]["forecasting"]["ready"],
         },
+        "external_benchmark_model": (
+            lambda b: {
+                "model_id": b.get("model_id"),
+                "status": b.get("status"),
+                "label": b.get("label"),
+                "evaluation": b.get("evaluation"),
+            }
+        )(get_external_benchmark_status()),
         "focused_targets": [
             {
                 "name": td["target"]["name"],
@@ -360,8 +369,11 @@ def ask_assistant(
         system_prompt = (
             "You are WebSentinel Assistant, a website reliability analyst. "
             "Answer ONLY using the provided JSON telemetry from WebSentinel's SQLite database. "
+            "Distinguish live WebSentinel measurements, historical WebSentinel measurements, "
+            "external website observations, and the separate external NAB benchmark model. "
+            "Never describe an NAB benchmark anomaly as a WebSentinel website incident. "
             "Never invent measurements, timestamps, SSL dates, or incidents. "
-            "If data is insufficient, state that explicitly. "
+            "If WebSentinel data is insufficient for ML or forecasting, state that honestly. "
             "Clearly separate Observed Facts from Interpretation and Recommended Investigation Steps."
         )
         user_prompt = f"Telemetry JSON:\n{json.dumps(context, default=str)}\n\nQuestion: {clean_q}"

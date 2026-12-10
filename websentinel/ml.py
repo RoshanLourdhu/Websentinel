@@ -302,18 +302,27 @@ def get_ml_status(db_path: Path, model_dir: Path | None = None) -> dict[str, Any
     if_ready = readiness["model_readiness"]["isolation_forest"]["ready"]
     if meta is not None:
         if_state = "training_completed"
+        status_msg = "WebSentinel website-specific Isolation Forest model is trained."
     elif not if_ready:
         if_state = "insufficient_data"
+        status_msg = "Insufficient WebSentinel telemetry. External benchmark model available separately."
     else:
         if_state = "not_trained"
+        status_msg = "WebSentinel telemetry is ready for Isolation Forest training."
 
     return {
         "isolation_forest_state": if_state,
+        "message": status_msg,
         "model": meta,
         "total_predictions": pred_count,
         "anomaly_count": anom_count,
         "last_prediction_at": last_pred,
         "readiness": readiness["model_readiness"],
+        "dataset_summary": {
+            "total_records": readiness["total_records"],
+            "collection_period": readiness["collection_period"],
+            "records_per_website": readiness["records_per_website"],
+        },
         "supervised_incident_prediction": {
             "state": "disabled" if not readiness["model_readiness"]["random_forest"]["ready"] else "ready",
             "reason": "Requires >= 14 days of telemetry and >= 20 genuine labeled incidents.",

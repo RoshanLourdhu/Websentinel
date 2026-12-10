@@ -1120,31 +1120,39 @@ async function renderDataset(root) {
 async function renderAiInsights(root) {
   await loadTargetsList();
   const tid = state.selectedTargetId || (state.targets[0] && state.targets[0].id);
-  const [mlStatus, predData, fcData] = await Promise.all([
+  const [mlStatus, predData, fcData, bench] = await Promise.all([
     api("/api/v2/ml/status"),
     api("/api/v2/ml/predictions?limit=50"),
     tid ? api(`/api/v2/ml/forecast/${tid}`) : Promise.resolve({ status: "insufficient_data", forecast: [] }),
+    api("/api/v2/ml/benchmark"),
   ]);
 
   const ifState = mlStatus.isolation_forest_state;
   const meta = mlStatus.model;
+  const dsSum = mlStatus.dataset_summary || {};
+  const bEval = bench.evaluation || {};
+  const bCm = bEval.confusion_matrix || {};
 
   root.innerHTML = `
     <div class="page-header">
-      <h2>AI Insights & Performance Forecasting</h2>
+      <h2>ML Insights & Performance Forecasting</h2>
       <div class="topbar-right">
         <select id="aiTarget">${state.targets.map((t) => `<option value="${t.id}"${t.id === tid ? " selected" : ""}>${esc(t.name)}</option>`).join("")}</select>
-        <button class="btn btn-secondary" id="trainIfBtn">Train Isolation Forest</button>
-        <button class="btn" id="predictIfBtn">Run Anomaly Scoring</button>
+        <button class="btn btn-secondary" id="trainIfBtn">Train WebSentinel Model</button>
+        <button class="btn" id="predictIfBtn">Score WebSentinel Checks</button>
       </div>
     </div>
     <div id="aiActionMsg" class="muted" style="margin-bottom:12px"></div>
+
+    <h3 style="margin:6px 0 10px;color:var(--accent)">SECTION A — WEBSENTINEL TELEMETRY MODELS (Source: Local sentinel.db)</h3>
     <div class="grid-2">
       <div class="card">
-        <h3>Isolation Forest Status: ${statusBadge(ifState === "training_completed" ? "online" : "warn")} <span class="mono">${esc(ifState)}</span></h3>
+        <h3>Isolation Forest: ${statusBadge(ifState === "training_completed" ? "online" : "warn")} <span class="mono">${esc(ifState)}</span></h3>
+        <p>${esc(mlStatus.message || "")}</p>
+        <p class="mono">Observed: ${dsSum.total_records || 0} checks over ${dsSum.collection_period ? dsSum.collection_period.span_days : 0} days</p>
         <p class="mono">Readiness: ${esc(mlStatus.readiness.isolation_forest.current)} (req: ${esc(mlStatus.readiness.isolation_forest.requirement)})</p>
         <p>Predictions: <b>${mlStatus.total_predictions}</b> | Anomalies: <b>${mlStatus.anomaly_count}</b></p>
-        ${meta ? `<p class="muted"><small>Version: ${esc(meta.model_version)} | Trained: ${esc(meta.trained_at)} | Holdout anomaly rate: ${meta.evaluation.holdout_anomaly_rate_pct}%</small></p>` : ""}
+        ${meta ? `<p class="muted"><small>Version: ${esc(meta.model_version)} | Trained: ${esc(meta.trained_at)}</small></p>` : ""}
         <p class="muted"><small>${esc(mlStatus.limitations)}</small></p>
       </div>
       <div class="card">
@@ -1154,8 +1162,47 @@ async function renderAiInsights(root) {
           : `<div class="empty-state">${esc(fcData.message || "Insufficient historical telemetry for forecasting.")}</div>`}
       </div>
     </div>
+
+    <h3 style="margin:18px 0 10px;color:var(--warn)">SECTION B — EXTERNAL BENCHMARK MODEL (Source: Public NAB Dataset)</h3>
+    <div class="card" style="border-left:4px solid var(--warn);margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <div>
+          <b>${esc(bench.model_id || "EXTERNAL_BENCHMARK_MODEL")}</b> ${statusBadge(bench.status === "trained" ? "online" : "warn")}
+          <p class="muted" style="margin:4px 0">${esc(bench.label || "")}</p>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="trainBenchBtn">Re-train NAB Benchmark</button>
+      </div>
+      ${bench.status === "trained" ? `
+        <div class="kpi-grid" style="margin-top:12px">
+          <div class="card kpi-card"><small>Dataset Records</small><strong>${bench.dataset.total_records}</strong></div>
+          <div class="card kpi-card"><small>Train / Holdout</small><strong style="font-size:18px">${bench.split.train_samples} / ${bench.split.holdout_samples}</strong></div>
+          <div class="card kpi-card"><small>Precision</small><strong>${bEval.precision}</strong></div>
+          <div class="card kpi-card"><small>Recall</small><strong>${bEval.recall}</strong></div>
+          <div class="card kpi-card"><small>F1 Score</small><strong>${bEval.f1}</strong></div>
+          <div class="card kpi-card"><small>Holdout Anomalies</small><strong>${bEval.holdout_predicted_anomalies}</strong></div>
+        </div>
+        <p class="mono"><small>Dataset: ${esc(bench.dataset.file)} (${esc(bench.dataset.metric_name)}) | Range: ${esc(bench.dataset.date_range.start)} to ${esc(bench.dataset.date_range.end)} | Version: ${esc(bench.model_version)}</small></p>
+        <p class="mono"><small>Confusion Matrix (Holdout): TN=${bCm.tn}, FP=${bCm.fp}, FN=${bCm.fn}, TP=${bCm.tp}</small></p>
+        <p class="muted"><small>Limitations: ${esc(bench.limitations)}</small></p>
+        <div class="table-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>NAB Timestamp (UTC)</th><th>Metric (elb_request_count)</th><th>Anomaly Score</th><th>Within NAB Label Window</th></tr></thead>
+            <tbody>
+              ${(bench.sample_detections || []).slice(0, 8).map((d) => `
+                <tr>
+                  <td class="mono">${esc(d.timestamp)}</td>
+                  <td class="mono">${d.value}</td>
+                  <td class="mono">${d.anomaly_score}</td>
+                  <td>${d.within_nab_window ? statusBadge("online") : statusBadge("warn")}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      ` : `<div class="empty-state">External benchmark model not trained yet. Click Re-train NAB Benchmark.</div>`}
+    </div>
+
     <div class="card table-wrap">
-      <h3>Anomaly History</h3>
+      <h3>WebSentinel Anomaly History (Source: Local sentinel.db)</h3>
       <table>
         <thead><tr><th>Predicted At</th><th>Website</th><th>Model</th><th>Score</th><th>Anomalous</th><th>Explanation</th></tr></thead>
         <tbody>
@@ -1167,7 +1214,7 @@ async function renderAiInsights(root) {
               <td class="mono">${fmt(p.anomaly_score)}</td>
               <td>${p.is_anomaly ? statusBadge("offline") : statusBadge("online")}</td>
               <td class="muted">${esc(p.explanation)}</td>
-            </tr>`).join("") || `<tr><td colspan="6" class="muted">No model predictions stored yet.</td></tr>`}
+            </tr>`).join("") || `<tr><td colspan="6" class="muted">No WebSentinel telemetry predictions stored yet (awaiting 7-day data readiness).</td></tr>`}
         </tbody>
       </table>
     </div>
@@ -1182,12 +1229,18 @@ async function renderAiInsights(root) {
   $("aiTarget").onchange = (e) => { state.selectedTargetId = Number(e.target.value); renderView(); };
   $("trainIfBtn").onclick = async () => {
     const res = await api("/api/v2/ml/isolation-forest/train", { method: "POST" });
-    $("aiActionMsg").textContent = res.message || `Trained ${res.model_version}`;
+    notify({ type: res.status === "trained" ? "success" : "warning", message: res.message || `Trained ${res.model_version}`, dedupKey: "train_ws" });
     renderView();
   };
   $("predictIfBtn").onclick = async () => {
     const res = await api("/api/v2/ml/isolation-forest/predict", { method: "POST" });
-    $("aiActionMsg").textContent = `Inference status: ${res.status}`;
+    notify({ type: "info", message: `WebSentinel inference status: ${res.status}`, dedupKey: "pred_ws" });
+    renderView();
+  };
+  $("trainBenchBtn").onclick = async () => {
+    $("trainBenchBtn").disabled = true;
+    await api("/api/v2/ml/benchmark/train", { method: "POST" });
+    notify({ type: "success", message: "NAB External Benchmark model trained and evaluated.", dedupKey: "train_nab" });
     renderView();
   };
 }
