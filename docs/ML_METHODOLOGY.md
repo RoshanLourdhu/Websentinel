@@ -1,5 +1,7 @@
 # Machine Learning Methodology
 
+> **Availability Note:** Machine learning capabilities (Isolation Forest, latency forecasting, the NAB benchmark model, and all `/api/v2/ml/*` API endpoints) remain implemented and active in the backend, but are not currently exposed as a standalone frontend UI page.
+
 WebSentinel 2.0 maintains two strictly separated ML pipelines so benchmark demonstrations never masquerade as live website predictions.
 
 ## 1. WebSentinel Telemetry Models (`websentinel/ml.py`)

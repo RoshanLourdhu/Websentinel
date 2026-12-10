@@ -127,7 +127,9 @@ Open `http://127.0.0.1:8767` in your browser (or run `START_WINDOWS.bat`).
 
 ---
 
-## 7. Machine Learning & External NAB Benchmark
+## 7. Machine Learning & External NAB Benchmark (Backend API)
+
+> **UI Note:** Machine learning capabilities (Isolation Forest, latency forecasting, NAB benchmark model, and all `/api/v2/ml/*` endpoints) remain fully implemented and available in the backend, but are not currently exposed as a standalone UI page.
 
 ### Honest WebSentinel Telemetry ML Status
 WebSentinel's internal telemetry ML (`websentinel/ml.py`) enforces a strict readiness gate (`>= 7` distinct observation days). Until sufficient real monitoring history is collected, `/api/v2/ml/status` reports `insufficient_data` rather than training on sparse data.
