@@ -122,19 +122,34 @@ def train_external_benchmark_model(
     rec = round(float(recall_score(y_holdout, y_pred, zero_division=0)), 4)
     f1 = round(float(f1_score(y_holdout, y_pred, zero_division=0)), 4)
 
-    # Extract top detected holdout anomalies for display
+    # Extract reproducible holdout anomaly predictions and downsampled time-series preview
     holdout_view = holdout_df.copy()
     holdout_view["pred"] = y_pred
     holdout_view["score"] = scores
-    anoms = holdout_view[holdout_view["pred"] == 1].sort_values("score").head(15)
-    sample_detections = [
+    anoms_chron = holdout_view[holdout_view["pred"] == 1].sort_values("dt")
+    holdout_predictions = [
         {
             "timestamp": str(r["timestamp"]),
             "value": float(r["value"]),
             "anomaly_score": round(float(r["score"]), 4),
+            "predicted_anomaly": True,
             "within_nab_window": bool(r["label"] == 1),
         }
-        for _, r in anoms.iterrows()
+        for _, r in anoms_chron.iterrows()
+    ]
+    sample_detections = sorted(holdout_predictions, key=lambda x: x["anomaly_score"])[:15]
+
+    step = max(1, len(feat_df) // 120)
+    pred_lookup = {str(r["timestamp"]): round(float(r["score"]), 4) for _, r in anoms_chron.iterrows()}
+    series_preview = [
+        {
+            "timestamp": str(r["timestamp"]),
+            "value": float(r["value"]),
+            "is_holdout": bool(idx >= split_idx),
+            "within_nab_window": bool(r["label"] == 1),
+            "predicted_anomaly": str(r["timestamp"]) in pred_lookup,
+        }
+        for idx, r in feat_df.iloc[::step].iterrows()
     ]
 
     version = datetime.now(timezone.utc).strftime("nab-if-%Y%m%dT%H%M%SZ")
@@ -181,10 +196,13 @@ def train_external_benchmark_model(
             "holdout_score_mean": round(float(np.mean(scores)), 4),
         },
         "limitations": (
+            "Experimental benchmark model with modest recall and F1 performance. "
             "NAB labels entire ~16.6-hour anomaly windows as positive even when only a subset of 5-minute "
             "points are sharp spikes, which depresses point-level recall. Additionally, AWS ELB request count "
             "is not WebSentinel HTTP/DNS/TLS latency and does not predict WebSentinel website outages."
         ),
+        "series_preview": series_preview,
+        "holdout_predictions": holdout_predictions,
         "sample_detections": sample_detections,
     }
     (out_dir / "external_benchmark_nab.json").write_text(

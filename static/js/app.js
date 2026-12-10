@@ -28,7 +28,7 @@ function esc(val) {
 }
 
 function fmt(val, suffix = "") {
-  if (val === null || val === undefined || val === "") return "—";
+  if (val === null || val === undefined || val === "") return "N/A";
   return `${val}${suffix}`;
 }
 
@@ -577,11 +577,27 @@ async function renderNetwork(root) {
     </div>
     <div class="card">
       <h3>External Vantage-Point Observations (RIPE Atlas & HTTP Archive)</h3>
-      <p class="muted">${esc(ext.disclaimer)}</p>
-      <div id="extSyncNote" class="muted" style="margin-bottom:8px"></div>
-      ${(ext.ripe_atlas || []).length
-        ? `<div class="table-wrap"><table><thead><tr><th>Source</th><th>Vantage</th><th>Country</th><th>ASN</th><th>RTT Avg</th><th>Measured</th></tr></thead><tbody>${ext.ripe_atlas.map((r) => `<tr><td>${esc(r.source)}</td><td class="mono">${esc(r.vantage_point)}</td><td>${esc(r.country_code)}</td><td class="mono">${fmt(r.asn)}</td><td class="mono">${fmt(r.rtt_avg_ms, " ms")}</td><td class="mono">${esc(r.measured_at.slice(0, 19))}</td></tr>`).join("")}</tbody></table></div>`
-        : `<div class="empty-state">No external RIPE Atlas or HTTP Archive records stored for this target yet.</div>`}
+      <p class="muted" style="margin-bottom:8px">${esc(ext.disclaimer)}</p>
+      ${(() => {
+        const ripeRows = ext.ripe_atlas || [];
+        const harRows = ext.http_archive || [];
+        const srcRipe = (ext.sources || {}).ripe_atlas || {};
+        const srcHar = (ext.sources || {}).http_archive || {};
+        if (!ripeRows.length && !harRows.length) {
+          const reasons = [
+            `RIPE Atlas: ${srcRipe.last_error || srcRipe.last_status || "not synced yet"}`,
+            `HTTP Archive: ${srcHar.last_error || srcHar.last_status || "not configured"}`,
+          ];
+          return `<div class="empty-state" style="padding:12px">
+            <div><b>No external observations available for this target.</b></div>
+            <div class="muted" style="font-size:12px;margin-top:4px">${reasons.map(esc).join(" | ")}</div>
+          </div>`;
+        }
+        return `
+          ${ripeRows.length ? `<div class="table-wrap"><table><thead><tr><th>Source</th><th>Vantage</th><th>Country</th><th>ASN</th><th>RTT Avg</th><th>Measured</th></tr></thead><tbody>${ripeRows.map((r) => `<tr><td>${esc(r.source)}</td><td class="mono">${esc(r.vantage_point)}</td><td>${esc(r.country_code || "N/A")}</td><td class="mono">${fmt(r.asn)}</td><td class="mono">${fmt(r.rtt_avg_ms, " ms")}</td><td class="mono">${esc(r.measured_at.slice(0, 19))}</td></tr>`).join("")}</tbody></table></div>` : ""}
+          ${harRows.length ? `<div class="table-wrap" style="margin-top:8px"><table><thead><tr><th>Source</th><th>Vantage</th><th>Baseline TTFB</th><th>Measured</th></tr></thead><tbody>${harRows.map((r) => `<tr><td>${esc(r.source)}</td><td class="mono">${esc(r.vantage_point)}</td><td class="mono">${fmt(r.baseline_ttfb_ms, " ms")}</td><td class="mono">${esc(r.measured_at.slice(0, 19))}</td></tr>`).join("")}</tbody></table></div>` : ""}
+        `;
+      })()}
     </div>
   `;
   renderLineChart(
@@ -593,12 +609,14 @@ async function renderNetwork(root) {
   $("syncRipeBtn").onclick = async () => {
     $("syncRipeBtn").disabled = true;
     const res = await api(`/api/v2/external/${tid}/ripe-atlas`, { method: "POST" });
-    $("extSyncNote").textContent = res.note;
+    notify({ type: res.available && res.ingested > 0 ? "success" : "warning", message: res.note, dedupKey: "ripe_sync" });
     renderView();
   };
   $("syncHarBtn").onclick = async () => {
+    $("syncHarBtn").disabled = true;
     const res = await api(`/api/v2/external/${tid}/http-archive`, { method: "POST" });
-    $("extSyncNote").textContent = res.note;
+    notify({ type: res.available && res.ingested > 0 ? "success" : "warning", message: res.note, dedupKey: "har_sync" });
+    renderView();
   };
 }
 
@@ -1006,19 +1024,30 @@ async function renderAlerts(root) {
 async function renderNotifications(root) {
   const data = await api("/api/v2/notifications");
   const channels = data.channels || [];
+  const smtp = data.smtp_status || {};
+  const rules = data.rules || [];
+  const history = data.history || [];
 
   root.innerHTML = `
     <div class="page-header">
       <h2>Notification Settings</h2>
-      <button class="btn" id="testNotifBtn">Send Test Notification</button>
+      <div class="topbar-right">
+        <button class="btn btn-secondary" id="testEmailBtn">Send Test Email</button>
+        <button class="btn" id="testNotifBtn">Test Enabled Channels</button>
+      </div>
     </div>
     <div id="notifResult" class="muted" style="margin-bottom:12px"></div>
+    <div class="card" style="margin-bottom:16px">
+      <h3>SMTP Environment Configuration ${smtp.configured ? statusBadge("online") : statusBadge("warn")}</h3>
+      <p class="muted">${esc(smtp.note || "SMTP status unavailable.")}</p>
+      <p class="mono"><small>Host: ${esc(smtp.smtp_host || "N/A")} | Port: ${esc(smtp.smtp_port || 587)} | From: ${esc(smtp.smtp_from || "N/A")} | To: ${esc(smtp.smtp_to || "N/A")} | Password Set: ${smtp.smtp_password_configured ? "Yes" : "No"}</small></p>
+    </div>
     <div class="grid-2">
       <div class="card">
         <h3>Configured Channels</h3>
         ${channels.length
           ? `<ul>${channels.map((c) => `<li><b>${esc(c.name)}</b> (${esc(c.channel_type)}) — <span class="mono">${esc(JSON.stringify(c.config))}</span></li>`).join("")}</ul>`
-          : `<div class="empty-state">No notification channels configured. Alerts are stored in the UI Alert Centre.</div>`}
+          : `<div class="empty-state" style="padding:12px">No custom channels registered. ${smtp.configured ? "Env-var SMTP will be used for alerts." : "Alerts remain UI-only until SMTP or a webhook channel is configured."}</div>`}
       </div>
       <div class="card">
         <h3>Add Webhook / Email Channel</h3>
@@ -1032,11 +1061,62 @@ async function renderNotifications(root) {
         </form>
       </div>
     </div>
+    <div class="card table-wrap" style="margin-top:16px">
+      <h3>Alert Notification Triggers</h3>
+      <table>
+        <thead><tr><th>Rule Type</th><th>Severity</th><th>Cooldown (s)</th><th>Enabled</th><th>Action</th></tr></thead>
+        <tbody>
+          ${rules.map((r) => `
+            <tr>
+              <td class="mono">${esc(r.rule_type)}</td>
+              <td>${statusBadge(r.severity === "critical" || r.severity === "high" ? "open" : "warn")} ${esc(r.severity)}</td>
+              <td class="mono">${r.cooldown_sec}</td>
+              <td>${r.enabled ? statusBadge("online") : statusBadge("muted")}</td>
+              <td><button class="btn btn-secondary btn-sm" data-toggle-rule="${r.id}" data-enabled="${r.enabled ? 0 : 1}">${r.enabled ? "Disable" : "Enable"}</button></td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+    </div>
+    <div class="card table-wrap" style="margin-top:16px">
+      <h3>Notification Delivery History</h3>
+      <table>
+        <thead><tr><th>Time (UTC)</th><th>Website</th><th>Alert</th><th>Channel</th><th>Delivery Status</th><th>Attempts</th><th>Error</th></tr></thead>
+        <tbody>
+          ${history.map((h) => `
+            <tr>
+              <td class="mono">${esc((h.created_at || "").slice(0, 19))}</td>
+              <td>${esc(h.target_name)}</td>
+              <td class="mono">${esc(h.alert_type)}</td>
+              <td class="mono">${esc(h.channel)}</td>
+              <td>${statusBadge(h.delivery_status === "sent" ? "online" : h.delivery_status === "failed" ? "offline" : "warn")} ${esc(h.delivery_status)}</td>
+              <td class="mono">${h.attempts ?? 0}</td>
+              <td class="muted">${esc(h.last_error || "N/A")}</td>
+            </tr>`).join("") || `<tr><td colspan="7" class="muted">No notification deliveries recorded yet.</td></tr>`}
+        </tbody>
+      </table>
+    </div>
   `;
-  $("testNotifBtn").onclick = async () => {
-    const res = await api("/api/v2/notifications/test", { method: "POST" });
-    $("notifResult").textContent = `Test result: ${res.delivery_status} (attempts: ${res.attempts}${res.last_error ? ", error: " + res.last_error : ""})`;
+  $("testEmailBtn").onclick = async () => {
+    const res = await api("/api/v2/notifications/test", { method: "POST", body: JSON.stringify({ mode: "smtp" }) });
+    const msg = `SMTP test: ${res.delivery_status}${res.last_error ? " — " + res.last_error : ""}`;
+    $("notifResult").textContent = msg;
+    notify({ type: res.delivery_status === "sent" ? "success" : "error", message: msg, dedupKey: "smtp_test" });
   };
+  $("testNotifBtn").onclick = async () => {
+    const res = await api("/api/v2/notifications/test", { method: "POST", body: JSON.stringify({ mode: "channels" }) });
+    const msg = `Channel test: ${res.delivery_status} (attempts: ${res.attempts}${res.last_error ? ", error: " + res.last_error : ""})`;
+    $("notifResult").textContent = msg;
+    notify({ type: res.delivery_status === "sent" ? "success" : "warning", message: msg, dedupKey: "chan_test" });
+  };
+  root.querySelectorAll("[data-toggle-rule]").forEach((btn) => {
+    btn.onclick = async () => {
+      await api(`/api/v2/alert-rules/${btn.dataset.toggleRule}`, {
+        method: "PATCH",
+        body: JSON.stringify({ enabled: btn.dataset.enabled === "1" }),
+      });
+      renderView();
+    };
+  });
   $("notifForm").onsubmit = async (e) => {
     e.preventDefault();
     const type = $("nfType").value;
@@ -1163,7 +1243,7 @@ async function renderAiInsights(root) {
       </div>
     </div>
 
-    <h3 style="margin:18px 0 10px;color:var(--warn)">SECTION B — EXTERNAL BENCHMARK MODEL (Source: Public NAB Dataset)</h3>
+    <h3 style="margin:18px 0 10px;color:var(--warn)">SECTION B — EXTERNAL BENCHMARK ANALYSIS (Source: Public NAB Dataset)</h3>
     <div class="card" style="border-left:4px solid var(--warn);margin-bottom:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
         <div>
@@ -1181,14 +1261,19 @@ async function renderAiInsights(root) {
           <div class="card kpi-card"><small>F1 Score</small><strong>${bEval.f1}</strong></div>
           <div class="card kpi-card"><small>Holdout Anomalies</small><strong>${bEval.holdout_predicted_anomalies}</strong></div>
         </div>
-        <p class="mono"><small>Dataset: ${esc(bench.dataset.file)} (${esc(bench.dataset.metric_name)}) | Range: ${esc(bench.dataset.date_range.start)} to ${esc(bench.dataset.date_range.end)} | Version: ${esc(bench.model_version)}</small></p>
+        <p class="mono"><small>Provenance: ${esc(bench.dataset.official_source || "NAB")} | File: ${esc(bench.dataset.file)} (${esc(bench.dataset.metric_name)}) | Range: ${esc(bench.dataset.date_range.start)} to ${esc(bench.dataset.date_range.end)} | Version: ${esc(bench.model_version)}</small></p>
         <p class="mono"><small>Confusion Matrix (Holdout): TN=${bCm.tn}, FP=${bCm.fp}, FN=${bCm.fn}, TP=${bCm.tp}</small></p>
-        <p class="muted"><small>Limitations: ${esc(bench.limitations)}</small></p>
-        <div class="table-wrap" style="margin-top:10px">
+        <p class="muted"><small><b>Experimental Notice & Limitations:</b> ${esc(bench.limitations)}</small></p>
+        <div style="margin-top:12px">
+          <h4>NAB Time-Series Visualization (AWS ELB Request Count)</h4>
+          <div id="benchSeriesChart" class="chart-box"></div>
+        </div>
+        <div class="table-wrap" style="margin-top:12px">
+          <h4>External Benchmark Anomaly History (Reproducible NAB Holdout Predictions)</h4>
           <table>
             <thead><tr><th>NAB Timestamp (UTC)</th><th>Metric (elb_request_count)</th><th>Anomaly Score</th><th>Within NAB Label Window</th></tr></thead>
             <tbody>
-              ${(bench.sample_detections || []).slice(0, 8).map((d) => `
+              ${((bench.holdout_predictions && bench.holdout_predictions.length ? bench.holdout_predictions : bench.sample_detections) || []).slice(0, 20).map((d) => `
                 <tr>
                   <td class="mono">${esc(d.timestamp)}</td>
                   <td class="mono">${d.value}</td>
@@ -1224,6 +1309,13 @@ async function renderAiInsights(root) {
       $("aiFcChart"),
       (fcData.forecast || []).map((f) => ({ label: f.timestamp.slice(11, 16), value: f.predicted_ms })),
       { unit: " ms", color: "#53d9ae" }
+    );
+  }
+  if (bench.status === "trained" && (bench.series_preview || []).length && $("benchSeriesChart")) {
+    renderLineChart(
+      $("benchSeriesChart"),
+      bench.series_preview.map((pt) => ({ label: pt.timestamp.slice(5, 16), value: pt.value })),
+      { unit: " req", color: "#f5b971" }
     );
   }
   $("aiTarget").onchange = (e) => { state.selectedTargetId = Number(e.target.value); renderView(); };

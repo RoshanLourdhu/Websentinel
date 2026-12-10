@@ -17,9 +17,12 @@ from websentinel.alerts import (
     create_notification_channel,
     dispatch_to_channels,
     get_alert_by_id,
+    get_smtp_env_status,
     list_alert_rules,
     list_alerts,
     list_notification_channels,
+    list_notification_history,
+    send_test_email,
     update_alert_rule,
     update_alert_status,
 )
@@ -162,6 +165,13 @@ class NotificationChannelCreate(BaseModel):
     enabled: bool = True
 
 
+class NotificationTestRequest(BaseModel):
+    """Optional payload for testing notification channels or direct SMTP."""
+
+    mode: Literal["channels", "smtp"] = "channels"
+    to_email: Optional[str] = None
+
+
 class AssistantQuery(BaseModel):
     """Payload for querying the local AI Website Assistant."""
 
@@ -256,6 +266,8 @@ def create_app(
                     "db": "ok",
                     "schema_version": version,
                     "running": scheduler.is_running,
+                    "scheduler": scheduler.get_status(),
+                    "registered_jobs": len(get_targets(cfg.db_path, enabled=True)),
                 },
             )
         except Exception as exc:
@@ -556,7 +568,12 @@ def create_app(
 
     @app.get("/api/v2/notifications")
     def v2_list_notifications() -> dict:
-        return {"channels": list_notification_channels(cfg.db_path)}
+        return {
+            "channels": list_notification_channels(cfg.db_path),
+            "smtp_status": get_smtp_env_status(),
+            "rules": list_alert_rules(cfg.db_path),
+            "history": list_notification_history(cfg.db_path),
+        }
 
     @app.post("/api/v2/notifications", status_code=201)
     def v2_create_notification(payload: NotificationChannelCreate) -> dict:
@@ -573,14 +590,16 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/api/v2/notifications/test")
-    def v2_test_notifications() -> dict:
+    def v2_test_notifications(payload: Optional[NotificationTestRequest] = None) -> dict:
+        if payload and payload.mode == "smtp":
+            return send_test_email(to_email=payload.to_email)
         sample = {
             "id": None,
             "target_id": 1,
             "alert_type": "test_notification",
             "severity": "informational",
             "message": "WebSentinel test notification",
-            "created_at": "2026-12-10T00:00:00+00:00",
+            "created_at": datetime.now(timezone.utc).isoformat(),
         }
         return dispatch_to_channels(cfg.db_path, sample, settings=cfg, max_retries=1)
 

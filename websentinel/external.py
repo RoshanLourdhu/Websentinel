@@ -346,12 +346,14 @@ def get_external_measurements(db_path: Path, target_id: int) -> dict[str, Any]:
     for r in rows:
         r["payload"] = json.loads(r.pop("payload_json", "{}") or "{}")
 
+    sources = {s["source_name"]: s for s in list_external_sources(db_path)}
     return {
         "target_id": target_id,
         "disclaimer": (
             "External measurements originate from third-party CrUX, HTTP Archive, or RIPE Atlas sources, "
             "not from the local WebSentinel monitoring server."
         ),
+        "sources": sources,
         "ripe_atlas": [r for r in rows if r["source"] == "ripe_atlas"],
         "crux": [r for r in rows if r["source"] == "crux"],
         "http_archive": [r for r in rows if r["source"] == "http_archive"],

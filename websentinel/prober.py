@@ -11,6 +11,10 @@ from urllib.parse import urljoin, urlparse
 from websentinel.security import UnsafeTargetError, validate_target_url
 
 
+class RedirectLimitError(Exception):
+    """Raised when an HTTP target exceeds the maximum allowed redirect hops."""
+
+
 def _format_issuer(cert: dict[str, Any] | None) -> str | None:
     """Extract a readable issuer string from an X.509 certificate dict."""
     if not cert:
@@ -93,6 +97,32 @@ def _open_pinned_connection(
     return conn, tcp_ms, tls_ms, tls_info
 
 
+def _connect_validated_ips(
+    resolved_ips: list[str],
+    hostname: str,
+    port: int,
+    scheme: str,
+    timeout: int,
+) -> tuple[str, http.client.HTTPConnection, float, float | None, dict[str, Any]]:
+    """Try SSRF-validated resolved IPs in order (handles dual-stack IPv6/IPv4 timeouts)."""
+    last_exc: Exception | None = None
+    for ip in resolved_ips:
+        try:
+            conn, tcp_ms, tls_ms, tls_info = _open_pinned_connection(
+                pinned_ip=ip,
+                hostname=hostname,
+                port=port,
+                scheme=scheme,
+                timeout=timeout,
+            )
+            return ip, conn, tcp_ms, tls_ms, tls_info
+        except (TimeoutError, socket.timeout, OSError) as exc:
+            last_exc = exc
+            continue
+    assert last_exc is not None
+    raise last_exc
+
+
 def probe_target_detailed(
     target: dict,
     http_timeout: int = 10,
@@ -149,16 +179,14 @@ def probe_target_detailed(
             if dns_ms is None:
                 dns_ms = hop_dns_ms
 
-            pinned_ip = validated.resolved_ips[0]
-            resolved_ip = pinned_ip
-
-            conn, hop_tcp_ms, hop_tls_ms, hop_tls_info = _open_pinned_connection(
-                pinned_ip=pinned_ip,
+            pinned_ip, conn, hop_tcp_ms, hop_tls_ms, hop_tls_info = _connect_validated_ips(
+                resolved_ips=validated.resolved_ips,
                 hostname=validated.hostname,
                 port=validated.port,
                 scheme=validated.scheme,
                 timeout=min(timeout, tls_timeout) if validated.scheme == "https" else timeout,
             )
+            resolved_ip = pinned_ip
             if tcp_ms is None:
                 tcp_ms = hop_tcp_ms
             if tls_ms is None and hop_tls_ms is not None:
@@ -197,7 +225,7 @@ def probe_target_detailed(
                     if location:
                         redirects += 1
                         if redirects > max_redirects:
-                            raise UnsafeTargetError(f"Exceeded maximum redirects ({max_redirects})")
+                            raise RedirectLimitError(f"Exceeded maximum redirects ({max_redirects})")
                         next_url = urljoin(validated.url, location)
                         redirect_chain.append({"from": validated.url, "status": status_code, "to": next_url})
                         current_url = next_url
@@ -226,6 +254,9 @@ def probe_target_detailed(
             finally:
                 conn.close()
 
+    except RedirectLimitError as exc:
+        error_type = "redirect_limit_exceeded"
+        error_message = str(exc)
     except UnsafeTargetError as exc:
         msg = str(exc)
         error_type = "dns_error" if "DNS resolution failed" in msg else "ssrf_blocked"

@@ -23,6 +23,59 @@ VALID_SEVERITIES = ("critical", "high", "medium", "low", "informational")
 VALID_ALERT_STATUSES = ("open", "acknowledged", "resolved")
 
 
+def get_smtp_env_status() -> dict[str, Any]:
+    """Return non-secret SMTP environment configuration status."""
+    host = os.getenv("WEBSENTINEL_SMTP_HOST", "").strip()
+    port = int(os.getenv("WEBSENTINEL_SMTP_PORT", "587") or "587")
+    from_addr = os.getenv("WEBSENTINEL_SMTP_FROM", "").strip()
+    to_addr = os.getenv("WEBSENTINEL_SMTP_TO", "").strip()
+    user = os.getenv("WEBSENTINEL_SMTP_USER", "").strip()
+    pw_set = bool(os.getenv("WEBSENTINEL_SMTP_PASSWORD", ""))
+    configured = bool(host and to_addr)
+    return {
+        "configured": configured,
+        "smtp_host": host or None,
+        "smtp_port": port,
+        "smtp_from": from_addr or "websentinel@localhost",
+        "smtp_to": to_addr or None,
+        "smtp_user": user or None,
+        "smtp_password_configured": pw_set,
+        "status": "configured" if configured else "not_configured",
+        "note": (
+            f"SMTP configured for {host}:{port} -> {to_addr}"
+            if configured
+            else "SMTP not configured. Set WEBSENTINEL_SMTP_HOST, WEBSENTINEL_SMTP_TO (and optional PORT/USER/PASSWORD/FROM) env vars."
+        ),
+    }
+
+
+def send_test_email(to_email: str | None = None) -> dict[str, Any]:
+    """Send a test email via SMTP and report genuine delivery success or failure."""
+    cfg = {"to_email": to_email.strip()} if to_email and to_email.strip() else {}
+    try:
+        _send_email(
+            cfg,
+            "[WebSentinel] Test Email Notification",
+            "This is a live SMTP delivery test from WebSentinel 2.0.",
+        )
+        return {"delivery_status": "sent", "attempts": 1, "last_error": None}
+    except Exception as exc:
+        return {"delivery_status": "failed", "attempts": 1, "last_error": str(exc)}
+
+
+def list_notification_history(db_path: Path, limit: int = 50) -> list[dict[str, Any]]:
+    """Return recent alert delivery records with status, attempts, and errors."""
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            "SELECT a.id, a.target_id, t.name AS target_name, a.alert_type, a.severity, "
+            "a.channel, a.message, a.delivery_status, a.attempts, a.last_error, a.created_at "
+            "FROM alerts a JOIN targets t ON t.id = a.target_id "
+            "ORDER BY a.id DESC LIMIT ?;",
+            (limit,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def _mask_config(channel_type: str, config: dict[str, Any]) -> dict[str, Any]:
     """Return channel config with any secret-like fields masked."""
     masked = dict(config)
@@ -161,7 +214,10 @@ def dispatch_to_channels(
         ]
 
     if not channels:
-        return {"delivery_status": "ui_only", "attempts": 0, "last_error": None}
+        env_smtp = get_smtp_env_status()
+        if not env_smtp["configured"]:
+            return {"delivery_status": "ui_only", "attempts": 0, "last_error": None}
+        channels = [{"name": "env-smtp", "channel_type": "email", "config_json": "{}"}]
 
     attempts = 0
     errors: list[str] = []

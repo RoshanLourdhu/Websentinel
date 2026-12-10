@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import logging
 from pathlib import Path
 import threading
+import time
 import uuid
 
 from websentinel.alerts import evaluate_alerts_for_check
@@ -44,11 +45,40 @@ class SweepScheduler:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
+        self._last_tick_at: str | None = None
+        self._last_sweep_at: str | None = None
+        self._last_sweep_duration_ms: float | None = None
+        self._total_sweeps: int = 0
+        self._last_sweep_targets: int = 0
+
+    @property
+    def is_sweep_running(self) -> bool:
+        """Return True if a sweep is currently in progress."""
+        return self._lock.locked()
+
+    @property
+    def is_scheduler_active(self) -> bool:
+        """Return True if the background scheduler thread is alive and not stopped."""
+        return bool(self._thread and self._thread.is_alive() and not self._stop_event.is_set())
 
     @property
     def is_running(self) -> bool:
-        """Return True if a sweep is currently in progress."""
-        return self._lock.locked()
+        """Return True if the background scheduler is active or a sweep is executing."""
+        return self.is_scheduler_active or self.is_sweep_running
+
+    def get_status(self) -> dict:
+        """Return genuine runtime telemetry for the background scheduler."""
+        return {
+            "scheduler_active": self.is_scheduler_active,
+            "sweep_in_progress": self.is_sweep_running,
+            "tick_sec": self.tick_sec,
+            "interval_sec": self.interval_sec,
+            "last_tick_at": self._last_tick_at,
+            "last_sweep_at": self._last_sweep_at,
+            "last_sweep_duration_ms": self._last_sweep_duration_ms,
+            "last_sweep_targets": self._last_sweep_targets,
+            "total_sweeps": self._total_sweeps,
+        }
 
     def _safe_probe(self, target: dict, sweep_id: str) -> dict:
         try:
@@ -80,7 +110,9 @@ class SweepScheduler:
         if not self._lock.acquire(blocking=False):
             return False
         try:
+            t0 = time.perf_counter()
             now_iso = datetime.now(timezone.utc).isoformat()
+            self._last_tick_at = now_iso
             targets = (
                 get_targets(self.db_path, enabled=True)
                 if force
@@ -92,6 +124,10 @@ class SweepScheduler:
             with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
                 rows = list(pool.map(lambda t: self._safe_probe(t, sweep_id), targets))
             inserted_ids = insert_checks(self.db_path, rows)
+            self._last_sweep_at = datetime.now(timezone.utc).isoformat()
+            self._last_sweep_duration_ms = round((time.perf_counter() - t0) * 1000, 1)
+            self._last_sweep_targets = len(targets)
+            self._total_sweeps += 1
             for target, check_row, check_id in zip(targets, rows, inserted_ids):
                 inc_event = None
                 try:
