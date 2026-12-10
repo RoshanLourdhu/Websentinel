@@ -30,10 +30,15 @@ venv.bak/
 
 # SQLite databases & local telemetry
 *.db
+*.db-wal
+*.db-shm
+*.db.bak.*
+*.bak
 *.sqlite
 *.sqlite3
 sentinel.db
 sentinel-report.csv
+archives/
 
 # Test & coverage caches
 .pytest_cache/
