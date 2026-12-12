@@ -7,6 +7,25 @@
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57.svg)](https://www.sqlite.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
+### 🚀 Live Application
+
+**WebSentinel 2.0 — Live Demo**
+
+[![Visit Live Application](https://img.shields.io/badge/Visit%20Live%20Application-websentinel.onrender.com-brightgreen?style=for-the-badge)](https://websentinel.onrender.com)
+
+**[Visit Live Application](https://websentinel.onrender.com)**
+
+https://websentinel.onrender.com
+
+The application is publicly deployed and available for mentor, faculty, and project reviewer verification. *(Note: Hosted on Render Free, which may spin down after 15 minutes of inactivity and take ~30–60 seconds on cold start.)*
+
+**Deployment Details:**
+- Hosting: Render
+- Database: Neon PostgreSQL
+- Backend: FastAPI
+- Frontend: HTML, CSS, JavaScript
+- Database architecture: PostgreSQL for cloud deployment and SQLite for local development.
+
 ---
 
 ## 1. Project Overview
@@ -280,7 +299,7 @@ Latest verified run: **50/50 tests passing** (`OK`), covering URL/SSRF validatio
 
 ## 17. Cloud Deployment (Render Free + Neon PostgreSQL)
 
-- **Public Demo URL:** *Pending Render Blueprint deployment* (see [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md) and [FACULTY_DEMO_GUIDE.md](FACULTY_DEMO_GUIDE.md))
+- **Public Demo URL:** [https://websentinel.onrender.com](https://websentinel.onrender.com) (see [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md) and [FACULTY_DEMO_GUIDE.md](FACULTY_DEMO_GUIDE.md))
 - **Technology Architecture:** FastAPI + Uvicorn (`workers=1`) with dual-database backend ([DATABASE_BACKEND_ARCHITECTURE.md](DATABASE_BACKEND_ARCHITECTURE.md)):
   - **Local Development:** SQLite (`sentinel.db`, WAL mode) when `DATABASE_URL` is unset (`python -m websentinel.server`).
   - **Cloud Deployment:** Neon PostgreSQL Free via `psycopg` 3 + `psycopg_pool` when `DATABASE_URL` (`?sslmode=require`) is configured.
