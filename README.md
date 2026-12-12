@@ -280,7 +280,7 @@ Latest verified run: **50/50 tests passing** (`OK`), covering URL/SSRF validatio
 
 ## 17. Cloud Deployment (Render Free + Neon PostgreSQL)
 
-- **Public Demo URL:** *Pending Render Blueprint deployment* (see [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md))
+- **Public Demo URL:** *Pending Render Blueprint deployment* (see [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md) and [FACULTY_DEMO_GUIDE.md](FACULTY_DEMO_GUIDE.md))
 - **Technology Architecture:** FastAPI + Uvicorn (`workers=1`) with dual-database backend ([DATABASE_BACKEND_ARCHITECTURE.md](DATABASE_BACKEND_ARCHITECTURE.md)):
   - **Local Development:** SQLite (`sentinel.db`, WAL mode) when `DATABASE_URL` is unset (`python -m websentinel.server`).
   - **Cloud Deployment:** Neon PostgreSQL Free via `psycopg` 3 + `psycopg_pool` when `DATABASE_URL` (`?sslmode=require`) is configured.
