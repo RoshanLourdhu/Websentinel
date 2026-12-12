@@ -275,3 +275,15 @@ Latest verified run: **50/50 tests passing** (`OK`), covering URL/SSRF validatio
 - **Author:** Roshan Lourdhu
 - **GitHub Repository:** https://github.com/RoshanLourdhu/Websentinel
 - **License:** MIT License ([LICENSE](LICENSE)) — bundled external NAB dataset in `data/external/nab/` is governed by its original AGPLv3 license ([manifest.json](data/external/nab/manifest.json)).
+
+---
+
+## 17. Cloud Deployment (Render Free + Neon PostgreSQL)
+
+- **Public Demo URL:** *Pending Render Blueprint deployment* (see [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md))
+- **Technology Architecture:** FastAPI + Uvicorn (`workers=1`) with dual-database backend ([DATABASE_BACKEND_ARCHITECTURE.md](DATABASE_BACKEND_ARCHITECTURE.md)):
+  - **Local Development:** SQLite (`sentinel.db`, WAL mode) when `DATABASE_URL` is unset (`python -m websentinel.server`).
+  - **Cloud Deployment:** Neon PostgreSQL Free via `psycopg` 3 + `psycopg_pool` when `DATABASE_URL` (`?sslmode=require`) is configured.
+- **Data Migration:** Use [scripts/migrate_sqlite_to_postgres.py](scripts/migrate_sqlite_to_postgres.py) (opens `sentinel.db` in read-only URI mode) to migrate historical targets, checks, incidents, alerts, and settings to Neon before launching Render.
+- **Public Demo Security:** `WEBSENTINEL_READ_ONLY_DEMO=true` blocks administrative mutations (`HTTP 403` without `X-Admin-Token` matching `WEBSENTINEL_ADMIN_TOKEN`), and `WEBSENTINEL_ALLOW_PRIVATE_TARGETS=false` enforces SSRF and private-IP protections.
+- **Known Free-Tier Limitations:** Render Free spins down after 15 minutes of HTTP inactivity (~30–60s cold start, pausing `SweepScheduler` during sleep); Neon Free caps storage at 1 GB and compute at 100 CU-hours/month.

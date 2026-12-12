@@ -39,14 +39,29 @@ class Settings:
     allowed_ports: tuple[int, ...] = (80, 443)
     allow_private_targets: bool = False
     open_browser: bool = True
+    read_only_demo: bool = False
+    admin_token: str = ""
+    database_url: str = ""
+
+    @property
+    def db_target(self) -> Path | str:
+        """Return PostgreSQL DATABASE_URL when configured, otherwise local SQLite db_path."""
+        return self.database_url or self.db_path
 
     @classmethod
     def from_env(cls) -> "Settings":
-        """Build Settings from WEBSENTINEL_* environment variables."""
+        """Build Settings from WEBSENTINEL_* and Cloud Run / Render (PORT, K_SERVICE, RENDER) env vars."""
         max_workers = min(max(int(os.getenv("WEBSENTINEL_MAX_WORKERS", "6")), 1), 10)
+        is_cloud = bool(os.getenv("K_SERVICE") or os.getenv("RENDER") or os.getenv("PORT"))
+        host = os.getenv("WEBSENTINEL_HOST") or ("0.0.0.0" if is_cloud else "127.0.0.1")
+        port = int(os.getenv("WEBSENTINEL_PORT") or os.getenv("PORT") or "8767")
+        open_browser_default = "false" if is_cloud else "true"
+        database_url = (
+            os.getenv("WEBSENTINEL_DATABASE_URL") or os.getenv("DATABASE_URL") or ""
+        ).strip()
         return cls(
-            host=os.getenv("WEBSENTINEL_HOST", "127.0.0.1"),
-            port=int(os.getenv("WEBSENTINEL_PORT", "8767")),
+            host=host,
+            port=port,
             db_path=Path(os.getenv("WEBSENTINEL_DB_PATH", str(ROOT_DIR / "sentinel.db"))),
             index_path=Path(os.getenv("WEBSENTINEL_INDEX_PATH", str(ROOT_DIR / "index.html"))),
             interval_sec=max(int(os.getenv("WEBSENTINEL_INTERVAL_SEC", "300")), 60),
@@ -57,6 +72,10 @@ class Settings:
             max_redirects=int(os.getenv("WEBSENTINEL_MAX_REDIRECTS", "5")),
             allow_private_targets=os.getenv("WEBSENTINEL_ALLOW_PRIVATE_TARGETS", "false").lower()
             in {"1", "true", "yes"},
-            open_browser=os.getenv("WEBSENTINEL_OPEN_BROWSER", "true").lower()
+            open_browser=os.getenv("WEBSENTINEL_OPEN_BROWSER", open_browser_default).lower()
             in {"1", "true", "yes"},
+            read_only_demo=os.getenv("WEBSENTINEL_READ_ONLY_DEMO", "false").lower()
+            in {"1", "true", "yes"},
+            admin_token=os.getenv("WEBSENTINEL_ADMIN_TOKEN", ""),
+            database_url=database_url,
         )

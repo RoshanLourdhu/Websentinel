@@ -15,7 +15,7 @@ import httpx
 
 from websentinel.config import Settings
 from websentinel.security import UnsafeTargetError, validate_target_url
-from websentinel.storage import get_connection
+from websentinel.storage import get_connection, insert_returning_id
 
 logger = logging.getLogger(__name__)
 
@@ -148,12 +148,13 @@ def create_notification_channel(
 
     now = datetime.now(timezone.utc).isoformat()
     with get_connection(db_path) as conn:
-        cur = conn.execute(
+        channel_id = insert_returning_id(
+            conn,
             "INSERT INTO notification_channels(name, channel_type, config_json, enabled, created_at, updated_at) "
             "VALUES(?, ?, ?, ?, ?, ?);",
             (name, channel_type, json.dumps(clean_cfg), 1 if enabled else 0, now, now),
         )
-        row = dict(conn.execute("SELECT * FROM notification_channels WHERE id = ?;", (cur.lastrowid,)).fetchone())
+        row = dict(conn.execute("SELECT * FROM notification_channels WHERE id = ?;", (channel_id,)).fetchone())
     row.pop("config_json", None)
     row["config"] = _mask_config(channel_type, clean_cfg)
     return row
@@ -292,14 +293,15 @@ def _create_alert_if_not_duplicate(
         if existing is not None:
             return None
 
-        cur = conn.execute(
+        alert_id = insert_returning_id(
+            conn,
             "INSERT INTO alerts("
             "target_id, incident_id, alert_type, severity, status, dedup_key, "
             "channel, message, delivery_status, created_at"
             ") VALUES(?, ?, ?, ?, 'open', ?, 'ui', ?, 'pending', ?);",
             (target_id, incident_id, alert_type, severity, dedup_key, message, now.isoformat()),
         )
-        alert = dict(conn.execute("SELECT * FROM alerts WHERE id = ?;", (cur.lastrowid,)).fetchone())
+        alert = dict(conn.execute("SELECT * FROM alerts WHERE id = ?;", (alert_id,)).fetchone())
 
     dispatch_to_channels(db_path, alert, settings=settings)
     return get_alert_by_id(db_path, alert["id"])

@@ -1,34 +1,28 @@
-"""SQLite WAL connection management and repository queries."""
+"""Database connection management and repository queries (SQLite & PostgreSQL)."""
 
-from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-import sqlite3
-from typing import Iterator, Optional
+from typing import Optional
 from urllib.parse import urlparse
 
-
-@contextmanager
-def get_connection(db_path: Path) -> Iterator[sqlite3.Connection]:
-    """Open a SQLite connection with WAL mode and foreign keys enabled, then close it."""
-    conn = sqlite3.connect(db_path, timeout=20.0, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    try:
-        conn.execute("PRAGMA foreign_keys = ON;")
-        conn.execute("PRAGMA journal_mode = WAL;")
-        conn.execute("PRAGMA busy_timeout = 5000;")
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+from websentinel.db import (
+    DbTarget,
+    get_connection,
+    insert_returning_id,
+    is_postgres_target,
+    row_values,
+)
 
 
-def get_schema_version(db_path: Path) -> int:
-    """Return SQLite PRAGMA user_version."""
+def get_schema_version(db_path: DbTarget) -> int:
+    """Return database schema version (PRAGMA user_version on SQLite, schema_migrations on PostgreSQL)."""
     with get_connection(db_path) as conn:
+        if is_postgres_target(db_path):
+            exists = conn.execute("SELECT to_regclass('public.schema_migrations') AS reg;").fetchone()
+            if not exists or exists["reg"] is None:
+                return 0
+            row = conn.execute("SELECT COALESCE(MAX(version), 0) AS ver FROM schema_migrations;").fetchone()
+            return int(row[0]) if row else 0
         row = conn.execute("PRAGMA user_version;").fetchone()
         return int(row[0]) if row else 0
 
@@ -96,7 +90,8 @@ def create_target(db_path: Path, data: dict) -> dict:
     url = data["url"]
     name = (data.get("name") or "").strip() or (urlparse(url).hostname or url)
     with get_connection(db_path) as conn:
-        cur = conn.execute(
+        target_id = insert_returning_id(
+            conn,
             "INSERT INTO targets("
             "name, url, method, interval_sec, timeout_sec, expected_status, "
             "expected_keyword, retry_count, tls_warn_days, latency_warn_ms, "
@@ -118,7 +113,7 @@ def create_target(db_path: Path, data: dict) -> dict:
                 now,
             ),
         )
-        row = conn.execute("SELECT * FROM targets WHERE id = ?;", (cur.lastrowid,)).fetchone()
+        row = conn.execute("SELECT * FROM targets WHERE id = ?;", (target_id,)).fetchone()
         return dict(row)
 
 
@@ -199,13 +194,17 @@ def insert_checks(db_path: Path, rows: list[dict]) -> list[int]:
                 "error_message": "",
                 **row,
             }
-            cur = conn.execute(sql, payload)
-            inserted_ids.append(int(cur.lastrowid))
+            inserted_ids.append(insert_returning_id(conn, sql, payload))
     return inserted_ids
 
 
-def get_due_targets(db_path: Path, now_iso: str) -> list[dict]:
+def get_due_targets(db_path: DbTarget, now_iso: str) -> list[dict]:
     """Return enabled targets whose last check is older than their interval_sec."""
+    elapsed_expr = (
+        "EXTRACT(EPOCH FROM (?::timestamptz - c.last_checked::timestamptz)) >= t.interval_sec"
+        if is_postgres_target(db_path)
+        else "(julianday(?) - julianday(c.last_checked)) * 86400.0 >= t.interval_sec"
+    )
     with get_connection(db_path) as conn:
         rows = conn.execute(
             "SELECT t.* FROM targets t "
@@ -214,8 +213,7 @@ def get_due_targets(db_path: Path, now_iso: str) -> list[dict]:
             "  FROM checks GROUP BY target_id"
             ") c ON c.target_id = t.id "
             "WHERE t.enabled = 1 "
-            "AND (c.last_checked IS NULL "
-            "  OR (julianday(?) - julianday(c.last_checked)) * 86400.0 >= t.interval_sec) "
+            f"AND (c.last_checked IS NULL OR {elapsed_expr}) "
             "ORDER BY t.id;",
             (now_iso,),
         ).fetchall()
@@ -231,8 +229,8 @@ def get_snapshot(db_path: Path, running: bool = False) -> dict:
 
         stats_rows = conn.execute(
             "SELECT target_id, COUNT(*) AS samples, "
-            "ROUND(AVG(is_up) * 100, 2) AS uptime, "
-            "ROUND(AVG(CASE WHEN is_up = 1 THEN total_ms END), 1) AS avg_ms, "
+            "ROUND(CAST(AVG(is_up) * 100 AS NUMERIC), 2) AS uptime, "
+            "ROUND(CAST(AVG(CASE WHEN is_up = 1 THEN total_ms END) AS NUMERIC), 1) AS avg_ms, "
             "SUM(1 - is_up) AS failures "
             "FROM checks GROUP BY target_id;"
         ).fetchall()
@@ -265,7 +263,7 @@ def get_snapshot(db_path: Path, running: bool = False) -> dict:
             dict(r)
             for r in conn.execute(
                 "SELECT substr(checked_at, 12, 2) AS hour, "
-                "ROUND(AVG(CASE WHEN is_up = 1 THEN total_ms END), 1) AS latency, "
+                "ROUND(CAST(AVG(CASE WHEN is_up = 1 THEN total_ms END) AS NUMERIC), 1) AS latency, "
                 "SUM(1 - is_up) AS failures "
                 "FROM checks GROUP BY hour ORDER BY hour;"
             ).fetchall()
@@ -302,4 +300,4 @@ def get_csv_rows(db_path: Path) -> list[tuple]:
             "JOIN targets t ON t.id = c.target_id "
             "ORDER BY c.id;"
         ).fetchall()
-        return [tuple(r) for r in rows]
+        return [row_values(r) for r in rows]

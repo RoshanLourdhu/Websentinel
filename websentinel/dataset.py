@@ -10,7 +10,7 @@ from typing import Any
 
 from websentinel.analytics import resolve_date_range
 from websentinel.config import ROOT_DIR
-from websentinel.storage import get_connection
+from websentinel.storage import get_connection, is_postgres_target
 
 MIN_DAYS_ISOLATION_FOREST = 7.0
 MIN_SAMPLES_ISOLATION_FOREST = 200
@@ -276,10 +276,11 @@ def prune_old_records(
 
     archive_info = archive_checks_before_cutoff(db_path, cutoff, archive_dir=archive_dir)
     backup_path = None
-    if create_backup_first and archive_info["archived_count"] > 0 and db_path.exists():
+    if create_backup_first and archive_info["archived_count"] > 0 and not is_postgres_target(db_path) and Path(db_path).exists():
         ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        backup = db_path.with_name(f"{db_path.name}.bak.prune.{ts}")
-        shutil.copy2(db_path, backup)
+        db_file = Path(db_path)
+        backup = db_file.with_name(f"{db_file.name}.bak.prune.{ts}")
+        shutil.copy2(db_file, backup)
         backup_path = str(backup)
 
     with get_connection(db_path) as conn:

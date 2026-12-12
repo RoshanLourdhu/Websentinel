@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 from websentinel.assessor import get_latest_assessment
 from websentinel.incidents import get_incident_metrics, list_incidents
-from websentinel.storage import get_connection, get_target_by_id, get_targets
+from websentinel.storage import get_connection, get_target_by_id, get_targets, row_values
 
 RANGE_DELTAS = {
     "1h": timedelta(hours=1),
@@ -87,8 +87,8 @@ def get_dashboard_overview(
             r["target_id"]: dict(r)
             for r in conn.execute(
                 f"SELECT target_id, COUNT(*) AS samples, "
-                f"ROUND(AVG(is_up) * 100, 2) AS uptime_pct, "
-                f"ROUND(AVG(CASE WHEN is_up = 1 THEN total_ms END), 1) AS avg_ms "
+                f"ROUND(CAST(AVG(is_up) * 100 AS NUMERIC), 2) AS uptime_pct, "
+                f"ROUND(CAST(AVG(CASE WHEN is_up = 1 THEN total_ms END) AS NUMERIC), 1) AS avg_ms "
                 f"FROM checks {where_win} GROUP BY target_id;",
                 params_win,
             ).fetchall()
@@ -97,8 +97,8 @@ def get_dashboard_overview(
             dict(r)
             for r in conn.execute(
                 f"SELECT substr(checked_at, 1, 13) || ':00' AS bucket, "
-                f"ROUND(AVG(is_up) * 100, 2) AS uptime_pct, "
-                f"ROUND(AVG(CASE WHEN is_up = 1 THEN total_ms END), 1) AS avg_ms, "
+                f"ROUND(CAST(AVG(is_up) * 100 AS NUMERIC), 2) AS uptime_pct, "
+                f"ROUND(CAST(AVG(CASE WHEN is_up = 1 THEN total_ms END) AS NUMERIC), 1) AS avg_ms, "
                 f"SUM(1 - is_up) AS failures "
                 f"FROM checks {where_win} GROUP BY bucket ORDER BY bucket;",
                 params_win,
@@ -476,4 +476,4 @@ def get_filtered_csv_rows(
             f"FROM checks c JOIN targets t ON t.id = c.target_id {where} ORDER BY c.id;",
             params,
         ).fetchall()
-        return [tuple(r) for r in rows]
+        return [row_values(r) for r in rows]

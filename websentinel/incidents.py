@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from websentinel.storage import get_connection
+from websentinel.storage import get_connection, insert_returning_id
 
 VALID_INCIDENT_STATUSES = ("open", "acknowledged", "resolved")
 
@@ -44,7 +44,8 @@ def evaluate_incident_for_check(
 
             reason = check_row.get("error_message") or check_row.get("error_type") or f"HTTP {check_row.get('status_code')}"
             summary = f"{target.get('name') or target['url']} unreachable: {reason}"
-            cur = conn.execute(
+            inc_id = insert_returning_id(
+                conn,
                 "INSERT INTO incidents("
                 "target_id, status, severity, started_at, trigger_check_id, summary, root_cause_hint"
                 ") VALUES(?, 'open', 'critical', ?, ?, ?, ?);",
@@ -56,7 +57,7 @@ def evaluate_incident_for_check(
                     check_row.get("error_type"),
                 ),
             )
-            row = conn.execute("SELECT * FROM incidents WHERE id = ?;", (cur.lastrowid,)).fetchone()
+            row = conn.execute("SELECT * FROM incidents WHERE id = ?;", (inc_id,)).fetchone()
             return dict(row) if row else None
 
         # Check succeeded -> resolve active incident if one exists

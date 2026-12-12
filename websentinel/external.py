@@ -304,7 +304,7 @@ def sync_tranco_top_sites(db_path: Path, limit: int = 100) -> dict[str, Any]:
         with get_connection(db_path) as conn:
             conn.execute("DELETE FROM tranco_catalog;")
             conn.executemany(
-                "INSERT OR IGNORE INTO tranco_catalog(rank, domain, imported_at) VALUES(?, ?, ?);",
+                "INSERT INTO tranco_catalog(rank, domain, imported_at) VALUES(?, ?, ?) ON CONFLICT DO NOTHING;",
                 rows,
             )
         _update_source_status(db_path, "tranco", "ok", len(rows), None)

@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: websentinel
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-production.txt
+    startCommand: python -m websentinel.server
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: WEBSENTINEL_OPEN_BROWSER
+        value: "false"
+      - key: WEBSENTINEL_READ_ONLY_DEMO
+        value: "true"
+      - key: WEBSENTINEL_ALLOW_PRIVATE_TARGETS
+        value: "false"
+      - key: WEBSENTINEL_MAX_WORKERS
+        value: "4"
+      - key: WEBSENTINEL_INTERVAL_SEC
+        value: "300"
+      - key: WEBSENTINEL_DB_PATH
+        value: "/tmp/sentinel.db"
+      - key: WEBSENTINEL_ADMIN_TOKEN
+        generateValue: true

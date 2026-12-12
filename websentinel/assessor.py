@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from websentinel.config import Settings
 from websentinel.prober import probe_target_detailed
 from websentinel.security import UnsafeTargetError, normalize_target_url, validate_target_url
-from websentinel.storage import find_existing_target_by_url, get_connection
+from websentinel.storage import find_existing_target_by_url, get_connection, insert_returning_id
 
 SECURITY_HEADERS: tuple[str, ...] = (
     "Strict-Transport-Security",
@@ -130,7 +130,8 @@ def assess_target(
     assessed_at = datetime.now(timezone.utc).isoformat()
 
     with get_connection(db_path) as conn:
-        cur = conn.execute(
+        assessment_id = insert_returning_id(
+            conn,
             "INSERT INTO target_assessments("
             "target_id, assessed_at, dns_a_json, dns_aaaa_json, dns_mx_json, dns_ns_json, "
             "security_headers_json, http_headers_json, security_score, "
@@ -151,7 +152,6 @@ def assess_target(
                 detail["tls_expires_at"],
             ),
         )
-        assessment_id = int(cur.lastrowid)
 
     return {
         "id": assessment_id,
